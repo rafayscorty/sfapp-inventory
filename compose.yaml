@@ -1,0 +1,23 @@
+# Optional local PostgreSQL for development. Not for production use.
+#   docker compose up -d
+# Creates app_inventory (dev), app_inventory_test (Vitest) and app_inventory_e2e (Playwright).
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: app_inventory
+      POSTGRES_PASSWORD: app_inventory
+      POSTGRES_DB: app_inventory
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init-test-dbs.sql:/docker-entrypoint-initdb.d/init-test-dbs.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app_inventory -d app_inventory"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
