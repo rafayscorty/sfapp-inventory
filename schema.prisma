@@ -1,0 +1,101 @@
+// Application Inventory schema.
+// See README "Data model" for business rules. Additional CHECK constraints that
+// Prisma cannot express live in the init migration SQL.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum LifecycleStatus {
+  ACTIVE
+  UNDER_REVIEW
+  RETIRED
+}
+
+enum LicenseModel {
+  SEAT_BASED
+  UNLIMITED
+  UNKNOWN
+}
+
+model Department {
+  id        String   @id @default(cuid())
+  name      String
+  /// Normalized (trimmed, lower-cased) name used to enforce case-insensitive uniqueness.
+  nameKey   String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  ownedApplications Application[]            @relation("OwningDepartment")
+  applicationLinks  ApplicationDepartment[]
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  name      String
+  nameKey   String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  applications Application[]
+}
+
+model Application {
+  id          String  @id @default(cuid())
+  name        String
+  vendor      String
+  description String
+  websiteUrl  String?
+
+  /// Normalized name/vendor used for duplicate detection (not unique: duplicates may be intentional).
+  nameKey   String
+  vendorKey String
+
+  categoryId         String
+  category           Category   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  owningDepartmentId String
+  owningDepartment   Department @relation("OwningDepartment", fields: [owningDepartmentId], references: [id], onDelete: Restrict)
+
+  /// All departments that use the application. Always includes the owning department.
+  departments ApplicationDepartment[]
+
+  status       LifecycleStatus @default(ACTIVE)
+  licenseModel LicenseModel    @default(UNKNOWN)
+
+  /// Company-wide capacity. Null = unknown. Only set when licenseModel = SEAT_BASED.
+  purchasedSeats   Int?
+  /// Company-wide seats allocated to people. Null = unknown. Only set when licenseModel = SEAT_BASED.
+  assignedSeats    Int?
+  seatsConfirmedAt DateTime?
+  seatsConfirmedBy String?
+
+  createdAt  DateTime  @default(now())
+  createdBy  String?
+  updatedAt  DateTime  @updatedAt
+  updatedBy  String?
+  archivedAt DateTime?
+  archivedBy String?
+
+  @@index([nameKey, vendorKey])
+  @@index([archivedAt])
+  @@index([categoryId])
+  @@index([owningDepartmentId])
+}
+
+/// Many-to-many: which departments use an application.
+model ApplicationDepartment {
+  applicationId String
+  departmentId  String
+  createdAt     DateTime @default(now())
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  department  Department  @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@id([applicationId, departmentId])
+  @@index([departmentId])
+}
